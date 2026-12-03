@@ -1,4 +1,4 @@
-document.addEventListener("DOMContentLoaded", async () => {
+document.addEventListener("DOMContentLoaded", () => {
   const player       = document.getElementById("discoPlayer");
   const audio        = document.getElementById("discoAudio");
   const cover        = document.getElementById("discoCover");
@@ -42,10 +42,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       const data = await res.json();
 
       title.textContent = data.titulo || "Disco de la Semana";
-      cover.src         = data.portada || "disco-semana/Portada1.jpg";
+      cover.src         = data.portada || "disco-semana/Portada2.jpg";
 
       // Usar la URL tal como viene del JSON (debe ser absoluta si viene de GitHub)
      
+      if (!data.audio) throw new Error("disco.json sin audio");
       audio.src = data.audio;
       audio.volume = 1.0; // Asegura el 100% del volumen nativo
       audio.load();
@@ -58,42 +59,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  await loadDiscoData();
+  loadDiscoData(); // sin esperar: los botones responden de inmediato
 
   // ====== PLAY / PAUSE ======
   async function togglePlay() {
+    if (!audio.getAttribute("src")) return; // aún no carga el disco
+    if (!audio.paused) { audio.pause(); return; }
     try {
-      // Pausar el stream principal si está reproduciendo
-      const mainStream = document.getElementById("radioPlayer") || document.getElementById("audioPlayer");
-      if (mainStream && !mainStream.paused) {
-        mainStream.pause();
-      }
-
-      if (audio.paused) {
-        // En iOS el audio.src a veces necesita recargarse si estaba en error
-        if (audio.error) {
-          audio.load();
-          await new Promise(r => audio.addEventListener("canplay", r, { once: true }));
-        }
-        await audio.play();
-        updatePlayUI(true);
-      } else {
-        audio.pause();
-        updatePlayUI(false);
-      }
+      if (audio.error) audio.load();
+      await audio.play(); // directo del toque, como exige iOS
     } catch (err) {
+      if (err.name === "AbortError") return;
       console.error("Error al reproducir:", err);
       alert("No se pudo reproducir. Verifica que el archivo de audio esté disponible.");
     }
   }
 
   // ====== BOTONES ======
+  // "click" basta en móviles y no se dispara al deslizar la pantalla
   function addClickAndTouch(el, fn) {
     el.addEventListener("click", fn);
-    el.addEventListener("touchend", (e) => {
-      e.preventDefault();
-      fn();
-    }, { passive: false });
   }
 
   addClickAndTouch(playBtn, togglePlay);
@@ -135,7 +120,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   audio.addEventListener("error", (e) => {
     console.error("Error de audio:", audio.error, e);
-    title.textContent += " ⚠️ Error al cargar audio";
+    if (!title.textContent.includes("⚠️")) title.textContent += " ⚠️ Error al cargar audio";
   });
 
   // ====== SEEK (barra de progreso) ======
